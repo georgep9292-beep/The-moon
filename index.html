@@ -332,16 +332,19 @@ function expand(dt) {
     bots.push({ b, x: 0, z: 0, target: null });
   }
   bots.forEach((o, n) => {
-    if (!o.target || o.target.gone) {
+    const away = q => Math.hypot(q.x - G.x, q.z - G.z);
+    if (away(o) > 40) { o.x = G.x; o.z = G.z; }
+    if (!o.target || o.target.gone || away(o.target) > 11) {
       let best = 1e9; o.target = null;
       for (const d of world.dust) {
-        if (d.gone || !G.open[region(d.x, d.z)] || bots.some(k => k.target === d)) continue;
+        if (d.gone || away(d) > 9 || !G.open[region(d.x, d.z)] || bots.some(k => k.target === d)) continue;
         const q = (d.x - o.x) ** 2 + (d.z - o.z) ** 2; if (q < best) { best = q; o.target = d; }
       }
     }
     const d = o.target;
+    if (!d) { const a = n * 6.283 / bots.length + G.clock * .5, k = Math.min(1, dt * 4); o.x += (G.x + Math.cos(a) * 3 - o.x) * k; o.z += (G.z + Math.sin(a) * 3 - o.z) * k; }
     if (d) {
-      const tx = d.x - o.x, tz = d.z - o.z, t = Math.hypot(tx, tz), step = (3 + G.up.botSpeed * 1.5) * dt;
+      const tx = d.x - o.x, tz = d.z - o.z, t = Math.hypot(tx, tz), step = (10 + G.up.botSpeed * 2.5) * dt;
       if (t <= step) { o.x = d.x; o.z = d.z; d.gone = true; const i = world.dust.indexOf(d); G.taken.add(i); G.stored++; earn(worth(d)); puff(d.x, d.z); world.place(i); }
       else { o.x += tx / t * step; o.z += tz / t * step; }
     }
@@ -588,9 +591,9 @@ function solid(geo, col, x, y, z, map, parent) {
   const m = mesh(geo, col, x, y, z, parent || scene); if (map) m.material.map = map; m.castShadow = m.receiveShadow = true; return m;
 }
 const B = (w, h, d) => new THREE.BoxGeometry(w, h, d), C = (a, b, h, n) => new THREE.CylinderGeometry(a, b, h, n || 12);
-const cobble = texture('#d8cde8', '#9b8fb8', 1, 3, 16), brick = texture('#ffffff', '#c9b8d8', 0, 3, 1);
+const cobble = texture('#4a5578', '#7ef0e0', 1, 2, 12), brick = texture('#ffffff', '#8f9bc4', 0, 2, 2);
 solid(B(6, .1, 38), 0xffffff, 0, .06, 34, cobble);
-solid(C(6.2, 6.2, .1, 32), 0xffe9c7, 0, .08, 28, texture('#ffffff', '#d8b98a', 1, 4, 4));
+solid(C(6.2, 6.2, .1, 32), 0xffe9c7, 0, .08, 28, texture('#59628a', '#aeb8e0', 1, 4, 4));
 const windows = [], spin = [], smoke = [];
 SHOPS.forEach((s, i) => {
   const side = Math.sign(s.x), f = s.x - side * 5.25, trim = 0xfff1d6;
@@ -729,6 +732,36 @@ village = function (dt) {
     else $('msg').textContent = `Pip: “${job[0]}, then come back. ${Math.max(0, Math.floor(done))}/${job[2]}. Pays 400 credits.”`;
   }
   const t = G.clock % 30; rocket.position.set(-22, t < 6 ? t * t * 1.5 : 0, 16);
+};
+</script>
+<script>
+const neon = [0xffb347, 0x7ef0e0, 0xff6bd5, 0x6bb8ff, 0xc58bff, 0x8dff8a], blink = [], saucers = [];
+const glow = (geo, col, x, y, z, parent) => { const m = mesh(geo, col, x, y, z, parent || scene); m.material = new THREE.MeshBasicMaterial({ color: col }); return m; };
+SHOPS.forEach((s, i) => { // domed habitat roofs with neon rims
+  s.roof.remove(s.roof.children[0]);
+  const dome = mesh(new THREE.SphereGeometry(6.2, 24, 10, 0, 6.29, 0, 1.571), 0xdfe6ff, s.x, 2.9, s.z, s.roof); dome.scale.y = .55; dome.castShadow = true;
+  for (const [r, y] of [[6.25, 3], [4.6, 5.25]]) glow(new THREE.TorusGeometry(r, .14, 6, 40), neon[i], s.x, y, s.z, s.roof).rotation.x = 1.571;
+  mesh(C(.06, .1, 2.4), 0xaeb8e0, s.x, 7.2, s.z, s.roof);
+  blink.push(glow(S(.3), neon[i], s.x, 8.5, s.z, s.roof));
+});
+for (const x of [-2.9, 2.9]) glow(B(.18, .08, 38), 0x7ef0e0, x, .14, 34); // light strips along the path
+for (let z = 18; z <= 50; z += 8) glow(new THREE.TorusGeometry(3.7, .14, 8, 28, 3.1416), neon[(z / 8 | 0) % 6], 0, .2, z); // arches
+const holo = glow(new THREE.IcosahedronGeometry(1.1, 0), 0x7ef0e0, 0, 4.6, 28); holo.material.wireframe = true;
+// landing pad and shuttle
+solid(C(6, 6.4, .3, 8), 0x59628a, 0, .2, 57); glow(new THREE.TorusGeometry(4.6, .15, 6, 32), 0xffb347, 0, .42, 57).rotation.x = 1.571;
+solid(C(1.4, 1.8, 4), 0xf3efff, 0, 2.8, 57); solid(new THREE.ConeGeometry(1.4, 2.2, 16), 0xff6b81, 0, 5.9, 57); glow(S(.6), 0x6bb8ff, 0, 3.6, 55.5);
+for (let n = 0; n < 3; n++) solid(B(.3, 1.8, 2.4), 0xff6b81, Math.sin(n * 2.09) * 1.8, 1.2, 57 + Math.cos(n * 2.09) * 1.8).rotation.y = n * 2.09;
+for (const [x, z] of [[-24, 18], [24, 24], [-23, 52], [23, 50]]) { // bio domes
+  const glass = mesh(S(3), 0x9fe8ff, x, 0, z, scene); glass.material.transparent = true; glass.material.opacity = .35;
+  for (let n = 0; n < 5; n++) solid(new THREE.ConeGeometry(.5, 1.4 + n % 2, 7), 0x6ee08a, x + Math.cos(n * 1.26) * 1.3, .8, z + Math.sin(n * 1.26) * 1.3);
+}
+for (let n = 0; n < 3; n++) { const g = new THREE.Group(); scene.add(g); mesh(S(1), 0xaeb8e0, 0, 0, 0, g).scale.set(1.8, .35, 1.8); glow(S(.5), neon[n + 1], 0, .35, 0, g); saucers.push(g); }
+const colonyVillage = village;
+village = function (dt) {
+  colonyVillage(dt);
+  const t = G.clock; holo.rotation.y += dt; holo.position.y = 4.6 + Math.sin(t * 2) * .25;
+  blink.forEach((b, i) => b.visible = Math.sin(t * 3 + i) > -.4);
+  saucers.forEach((g, n) => { const a = t * .15 + n * 2.1; g.position.set(Math.cos(a) * 24, 12 + n * 2 + Math.sin(t + n), 34 + Math.sin(a) * 24); });
 };
 </script>
 
