@@ -70,6 +70,7 @@ function groundHeight(x, z) {
   }
   const far = Math.min(1, Math.max(0, (Math.hypot(x, z) - 62) / 20));
   if (region(x, z) === 2) h += far * Math.abs(Math.sin(x * .07) * Math.sin(z * .08)) * 9;
+  h *= Math.min(1, Math.max(0, (Math.hypot(x, z - 34) - 23) / 7)); // flat village
   return h * Math.min(1, Math.max(0, (Math.hypot(x, z) - 7) / 6)); // flat around base
 }
 // 0 home, 1 Crater Valley (east), 2 Lunar Mountains (west), 3 Dark Side (north)
@@ -195,10 +196,10 @@ scene.background = sky;
 const sun = new THREE.DirectionalLight(0xffffff, 1), fill = new THREE.HemisphereLight(0xbfc4ff, 0x40305a, .5);
 scene.add(sun, fill);
 const world = buildWorld(scene), hero = buildPlayer(scene);
-const G = { x: 0, z: 3, yaw: 0, pitch: .45, face: 0, tank: 0, stored: 0, taken: new Set(), first: false, playing: false, credits: null, value: 0, earned: 0, up: { vac: 0, tank: 0, speed: 0, bots: 0, botSpeed: 0 }, open: [true, false, false, false], found: [], mission: 0, clock: 0, save: 0, walk: 0 };
+const G = { x: 0, z: 3, yaw: 0, pitch: .45, face: 0, tank: 0, stored: 0, taken: new Set(), first: false, playing: false, credits: null, value: 0, earned: 0, up: { vac: 0, tank: 0, speed: 0, bots: 0, botSpeed: 0 }, open: [true, false, false, false], found: [], mission: 0, v: { own: {}, placed: [], wall: 0, size: 0, tech: 0 }, clock: 0, save: 0, walk: 0 };
 
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify({ credits: G.credits, value: G.value, earned: G.earned, up: G.up, open: G.open, found: G.found, mission: G.mission, x: G.x, z: G.z, tank: G.tank, stored: G.stored, clock: G.clock, taken: [...G.taken] })); } catch (_) {}
+  try { localStorage.setItem(KEY, JSON.stringify({ v: G.v, credits: G.credits, value: G.value, earned: G.earned, up: G.up, open: G.open, found: G.found, mission: G.mission, x: G.x, z: G.z, tank: G.tank, stored: G.stored, clock: G.clock, taken: [...G.taken] })); } catch (_) {}
 }
 function load() {
   try {
@@ -206,6 +207,7 @@ function load() {
     for (const k of ['x', 'z', 'tank', 'stored', 'clock']) if (Number.isFinite(s[k])) G[k] = s[k];
     for (const k of ['credits', 'value', 'earned', 'mission']) if (Number.isFinite(s[k])) G[k] = s[k];
     Object.assign(G.up, s.up); if (s.open) G.open = s.open; if (s.found) G.found = s.found;
+    Object.assign(G.v, s.v);
     for (const i of s.taken) if (world.dust[i]) { G.taken.add(i); world.dust[i].gone = true; world.place(i); }
     $('play').textContent = 'Continue';
   } catch (_) {}
@@ -297,7 +299,7 @@ const NAMES = ['Moon Base', 'Crater Valley', 'Lunar Mountains', 'Dark Side'], PR
 const UP = [['vac', 'Vacuum power: longer reach, faster pull', 60, 8], ['tank', 'Tank: +30 space', 50, 15], ['speed', 'Boots: walk faster', 80, 6], ['bots', 'Collector robot: gathers dust for you', 150, 10], ['botSpeed', 'Robot efficiency: faster robots', 200, 8]];
 const cap = () => 40 + G.up.tank * 30, worth = d => [1, 2, 4, 7][region(d.x, d.z)];
 const price = (base, n) => Math.round(base * Math.pow(1.7, n));
-function earn(v) { G.credits += v; G.earned += v; }
+function earn(v) { v *= 1 + G.v.tech * .25; G.credits += v; G.earned += v; }
 const MISSIONS = [
   ['Collect 40 dust', () => G.taken.size >= 40, 50], ['Buy any upgrade', () => Object.values(G.up).some(n => n), 60],
   ['Build a robot', () => G.up.bots >= 1, 100], ['Unlock Crater Valley', () => G.open[1], 250],
@@ -313,6 +315,7 @@ let puffN = 0, mapT = 0;
 for (let i = 0; i < 30; i++) { const m = mesh(new THREE.OctahedronGeometry(.18), 0xffffff, 0, -50, 0, scene); puffs.push({ m, t: 0 }); }
 function puff(x, z) { const p = puffs[puffN++ % 30]; p.t = .5; p.m.position.set(x, groundHeight(x, z) + .5, z); }
 function expand(dt) {
+  village(dt);
   G.warn = Math.max(0, (G.warn || 0) - dt);
   for (const p of puffs) { p.t -= dt; p.m.visible = p.t > 0; if (p.t > 0) { p.m.position.y += dt * 4; p.m.rotation.y += dt * 9; } }
   while (bots.length < G.up.bots) {
@@ -372,8 +375,110 @@ function shop() {
   affordable(); s.hidden = false;
 }
 $('shopBtn').onclick = shop;
+</script>
+<script>
+const DECOR = [['lamp','Moon lamp',40,0xffe066,'A warm glow for late nights.'],['plant','Space fern',30,0x6ee08a,'Needs no water. Probably.'],['rug','Comet rug',50,0xff6b81,'Soft under space boots.'],['bed','Bunk bed',120,0x7aa8ff,'Sleep among the stars.'],['desk','Explorer desk',80,0xc98d5a,'For plotting your next dig.'],['globe','Star globe',200,0xc58bff,'A tiny sky of your own.']];
+const WALLS = [0xf3efff, 0xffb3c1, 0xa8e6cf, 0xaecbfa, 0xffd97d];
+function item(type, x, y, z, parent) {
+  const col = DECOR.find(d => d[0] === type)[3], g = new THREE.Group(); g.position.set(x, y, z); parent.add(g);
+  const box = (w, h, d, py, c = col) => mesh(new THREE.BoxGeometry(w, h, d), c, 0, py, 0, g);
+  if (type === 'bed') { box(1.4, .5, 2.4, .25); box(1.2, .25, .6, .65, 0xffffff).position.z = -.8; }
+  else if (type === 'desk') { box(1.8, .15, 1, 1); box(.2, 1, .8, .5); }
+  else if (type === 'rug') box(2.2, .08, 1.6, .05);
+  else { box(.2, 1, .2, .5, 0x8a84b5); mesh(type === 'plant' ? new THREE.ConeGeometry(.55, 1, 7) : new THREE.SphereGeometry(.45, 12, 8), col, 0, 1.35, 0, g); }
+  return g;
+}
+function sign(text, x, y, z) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 96;
+  const k = c.getContext && c.getContext('2d'); if (!k) return;
+  k.fillStyle = '#1b2150'; k.fillRect(0, 0, 512, 96); k.fillStyle = '#ffe066'; k.font = 'bold 48px sans-serif'; k.textAlign = 'center'; k.fillText(text, 256, 64);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c) })); s.position.set(x, y, z); s.scale.set(6, 1.1, 1); scene.add(s);
+}
+const SHOPS = [
+  { name: 'General Shop', x: -13, z: 22, col: 0xffb347, hi: 'Welcome back, space explorer! Found any moon dust today?' },
+  { name: 'Machine Workshop', x: 13, z: 22, col: 0x8fa3b8, hi: 'Mind the bolts! What are we souping up?' },
+  { name: 'Space Cafe', x: -13, z: 34, col: 0xff8fab, hi: 'Sit down, you look moon-tired. The cocoa floats today.' },
+  { name: 'Research Centre', x: 13, z: 34, col: 0x7ef0e0, hi: 'Fascinating! Your boots carry three kinds of dust.' },
+  { name: 'Trading Centre', x: -13, z: 46, col: 0xc58bff, hi: 'Dust for credits, credits for dust. Fair as gravity.' },
+  { name: 'Your House', x: 13, z: 46, col: 0xf3efff, hi: 'Home, sweet crater.' }];
+const lamps = [], walkers = [], house = new THREE.Group();
+mesh(new THREE.BoxGeometry(5, .1, 36), 0xb9b4dc, 0, .03, 34, scene);
+SHOPS.forEach((s, i) => {
+  const side = Math.sign(s.x), front = s.x - side * 3.6;
+  mesh(new THREE.BoxGeometry(9, .1, 2), 0xb9b4dc, side * 6, .05, s.z, scene);
+  sign(s.name, front, 6.4, s.z);
+  if (i === 5) return;
+  const body = i === 1 || i === 3 ? new THREE.CylinderGeometry(3.6, 3.8, 3.6, i === 1 ? 6 : 24) : new THREE.BoxGeometry(7, 3.6, 7);
+  mesh(body, s.col, s.x, 1.8, s.z, scene);
+  const roof = [new THREE.ConeGeometry(5.4, 2.4, 4), new THREE.CylinderGeometry(1, 3.8, 1.5, 6), new THREE.TorusGeometry(2.8, .7, 8, 24), new THREE.SphereGeometry(3.4, 20, 10, 0, 6.29, 0, 1.57), new THREE.OctahedronGeometry(2.6)][i];
+  const r = mesh(roof, [0xd1495b, 0x55607a, 0xffffff, 0xaecbfa, 0x7b4fc4][i], s.x, i === 4 ? 5.6 : i === 3 ? 3.6 : 4.5, s.z, scene);
+  if (i === 0) r.rotation.y = .785; if (i === 2) r.rotation.x = 1.57;
+  s.door = mesh(new THREE.BoxGeometry(.3, 2.4, 1.6), 0x243070, front, 1.2, s.z, scene);
+  mesh(new THREE.BoxGeometry(1, .9, 2.6), 0x8a6a55, front - side * .2, .45, s.z + 2.4, scene); // display table
+  [0, 1, 2].forEach(n => item(DECOR[(i + n) % 6][0], front - side * .2, .9, s.z + 1.6 + n * .8, scene).scale.setScalar(.4));
+});
+for (let z = 17; z <= 52; z += 7) for (const x of [-3.2, 3.2]) {
+  mesh(new THREE.CylinderGeometry(.08, .08, 3, 6), 0x55607a, x, 1.5, z, scene);
+  lamps.push(mesh(new THREE.SphereGeometry(.3, 10, 8), 0xffe066, x, 3.1, z, scene));
+  if (z % 2) mesh(new THREE.BoxGeometry(.6, .4, 1.8), 0xc98d5a, x * 1.3, .4, z + 3, scene); else item('plant', x * 1.3, 0, z + 3, scene);
+}
+function person(col, x, z) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
+  mesh(new THREE.CylinderGeometry(.35, .45, 1, 10), col, 0, .8, 0, g); mesh(new THREE.SphereGeometry(.4, 12, 10), 0xffd9b8, 0, 1.6, 0, g); return g;
+}
+SHOPS.slice(0, 5).forEach(s => person(s.col, s.x - Math.sign(s.x) * 4.4, s.z - 2)); // shopkeepers
+for (const z of [37.5, 39.5]) { mesh(new THREE.CylinderGeometry(.8, .8, .12, 14), 0xffffff, -7, .9, z, scene); person(0x6ee08a, -7.9, z).position.y = -.35; }
+for (let i = 0; i < 4; i++) walkers.push(person([0x7aa8ff, 0xffd97d, 0xff6b81, 0xa8e6cf][i], 0, 18 + i * 9));
+scene.add(house); house.position.set(13, 0, 46);
+function buildHouse() {
+  for (let n = house.children.length; n > 0; n--) house.remove(house.children[n - 1]);
+  const h = 3.5 + G.v.size * 1.2, c = WALLS[G.v.wall];
+  mesh(new THREE.BoxGeometry(h * 2, .12, h * 2), 0xc9a27e, 0, .06, 0, house);
+  for (const [x, z, w, d] of [[h, 0, .3, h * 2], [0, h, h * 2, .3], [0, -h, h * 2, .3]]) mesh(new THREE.BoxGeometry(w, 2.2, d), c, x, 1.1, z, house);
+  G.found.forEach((n, i) => mesh(new THREE.OctahedronGeometry(.3), 0xffe066, h - .6, 1.6, -h + .8 + i * .7, house)); // relic display
+  G.v.placed.forEach(([t, x, z]) => item(t, x - 13, .1, z - 46, house));
+}
+let near = -1, chat = 0, note = 0;
+function panel(i) {
+  const s = $('shop'), shopInfo = SHOPS[i]; s.innerHTML = ''; offers = []; Input.clear();
+  const add = (tag, text) => { const e = document.createElement(tag); e.textContent = text; s.appendChild(e); return e; };
+  const btn = (text, ok, act) => { const b = add('button', text); b.disabled = !ok; b.onclick = () => { if (!ok) return; act(); Sound.blip(760); save(); panel(i); }; };
+  add('button', 'Close').onclick = () => s.hidden = true;
+  add('h2', shopInfo.name); add('p', `“${shopInfo.hi}”`); add('p', `Moon dust: ${G.stored} | Credits: ${Math.floor(G.credits)}`);
+  if (i === 0) DECOR.forEach(([id, name, cost, , info]) => btn(`${name}, ${cost} dust. ${info} (owned ${G.v.own[id] || 0})`, G.stored >= cost, () => { G.stored -= cost; G.v.own[id] = (G.v.own[id] || 0) + 1; }));
+  if (i === 1) add('button', 'Open machine upgrades').onclick = shop;
+  if (i === 2) add('p', 'Regular: “I heard relics glow out past the valley.” Barista: “Check behind your map!”');
+  if (i === 3) btn(G.v.tech < 4 ? `Refining research ${G.v.tech + 1}: +25% credits (${500 * (G.v.tech + 1)} credits)` : 'All research complete', G.v.tech < 4 && G.credits >= 500 * (G.v.tech + 1), () => { G.credits -= 500 * ++G.v.tech; });
+  if (i === 4) { btn('Sell 50 dust for 80 credits', G.stored >= 50, () => { G.stored -= 50; earn(80); }); btn('Buy 50 dust for 150 credits', G.credits >= 150, () => { G.credits -= 150; G.stored += 50; }); }
+  if (i === 5) {
+    add('p', 'Stand where you want an item, then tap it.');
+    DECOR.forEach(([id, name]) => { if (G.v.own[id]) btn(`Place ${name} (${G.v.own[id]})`, true, () => { G.v.own[id]--; G.v.placed.push([id, G.x, G.z]); buildHouse(); s.hidden = true; }); });
+    btn('Pack away all furniture', G.v.placed.length, () => { for (const [t] of G.v.placed) G.v.own[t] = (G.v.own[t] || 0) + 1; G.v.placed = []; buildHouse(); });
+    btn('Change wall colour', true, () => { G.v.wall = (G.v.wall + 1) % WALLS.length; buildHouse(); });
+    btn(G.v.size < 2 ? `Bigger house (${300 * (G.v.size + 1)} dust)` : 'House is full size', G.v.size < 2 && G.stored >= 300 * (G.v.size + 1), () => { G.stored -= 300 * ++G.v.size; buildHouse(); });
+  }
+  s.hidden = false;
+}
+function village(dt) {
+  SHOPS.forEach((s, i) => { // solid walls, then doors
+    if (i < 5) { const dx = G.x - s.x, dz = G.z - s.z; if (Math.abs(dx) < 3.9 && Math.abs(dz) < 3.9) Math.abs(dx) > Math.abs(dz) ? G.x = s.x + Math.sign(dx) * 3.9 : G.z = s.z + Math.sign(dz) * 3.9; }
+  });
+  let now = -1;
+  SHOPS.forEach((s, i) => {
+    const d = i < 5 ? Math.hypot(G.x - (s.x - Math.sign(s.x) * 4.6), G.z - s.z) : Math.hypot(G.x - 10, G.z - 46);
+    if (d < 2) now = i;
+    if (s.door) s.door.position.y += ((d < 4 ? 3.4 : 1.2) - s.door.position.y) * Math.min(1, dt * 6);
+  });
+  if (now !== near) { near = now; if (now >= 0) { if (now === 5) buildHouse(); panel(now); Sound.blip(520); } }
+  walkers.forEach((w, i) => { const t = G.clock * .12 + i * 1.7; w.position.set(i % 2 ? 1.4 : -1.4, Math.abs(Math.sin(G.clock * 6 + i)) * .08, 34 + Math.sin(t) * 17); w.rotation.y = Math.cos(t) > 0 ? Math.PI : 0; });
+  const night = Math.sin(G.clock / 240 * Math.PI * 2 + 1) <= 0;
+  lamps.forEach(l => l.material.color.setHex(night ? 0xfff3a0 : 0x8a84b5));
+  const inTown = Math.hypot(G.x, G.z - 34) < 23;
+  note -= dt; if (inTown && note < 0) { note = .6; Sound.blip([262, 330, 392, 440, 392, 330][chat++ % 6]); }
+}
 load(); if (G.credits === null) G.credits = G.stored; // old saves: stored dust becomes credits
 resize(); camera.position.set(9, 7, 14); camera.lookAt(0, 1, 0); requestAnimationFrame(frame);
+buildHouse();
 </script>
 
 </body></html>
