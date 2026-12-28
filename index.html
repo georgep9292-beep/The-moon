@@ -48,6 +48,7 @@ button:active,button.on{transform:translateY(4px) scale(.96);box-shadow:0 1px 0 
 @keyframes up{0%{opacity:1}100%{opacity:0;transform:translateY(-70px) scale(1.3)}}
 @keyframes up2{0%{opacity:1}100%{opacity:0;transform:translateY(-70px) scale(1.3)}}
 #shop{inset:84px 8px 8px auto;width:min(440px,60%);max-height:none;z-index:20;-webkit-overflow-scrolling:touch}
+#stats{width:220px}#info{top:178px}
 </style></head><body>
 <canvas id="view"></canvas>
 <div id="hud" hidden>
@@ -400,7 +401,7 @@ function shop() {
   add('p', `Dust collected ${G.taken.size}. Credits earned ${Math.floor(G.earned)}.`);
   affordable(); s.hidden = false;
 }
-$('shopBtn').onclick = shop;
+$('shopBtn').onclick = () => $('shop').hidden ? shop() : $('shop').hidden = true;
 </script>
 <script>
 const DECOR = [['lamp','Moon lamp',40,0xffe066,'A warm glow for late nights.'],['plant','Space fern',30,0x6ee08a,'Needs no water. Probably.'],['rug','Comet rug',50,0xff6b81,'Soft under space boots.'],['bed','Bunk bed',120,0x7aa8ff,'Sleep among the stars.'],['desk','Explorer desk',80,0xc98d5a,'For plotting your next dig.'],['globe','Star globe',200,0xc58bff,'A tiny sky of your own.']];
@@ -694,13 +695,7 @@ solid(C(1, 1.3, 1), 0x55607a, -2, .5, 0, null, drill);
 const bit = solid(new THREE.ConeGeometry(.7, 2, 8), 0xffb347, -2, 2, 0, null, drill);
 solid(B(5, .2, 1), 0x243070, 1.2, .5, 0, null, drill);
 const crates = [0, 1, 2, 3].map(() => solid(B(.5, .5, .5), 0x7ef0e0, 0, .9, 0, null, drill));
-// --- moon harvester (unlocked from the start) ---
-const rig = new THREE.Group(); hero.body.add(rig); rig.visible = false;
-solid(B(3, .8, 2.4), 0xffb347, 0, .6, 0, null, rig); solid(C(.55, .55, 3.6), 0x55607a, 0, .5, -1.6, null, rig).rotation.z = 1.57;
-for (const x of [-1.6, 1.6]) for (const z of [-.7, .9]) solid(C(.5, .5, .4), 0x243070, x, .4, z, null, rig).rotation.z = 1.57;
-let driving = false, gain = 0;
-const drive = document.createElement('button'); drive.textContent = 'Harvester'; $('top').appendChild(drive);
-drive.onclick = () => { driving = !driving; drive.textContent = driving ? 'Get off' : 'Harvester'; };
+let gain = 0;
 // --- crystal cave ---
 const CX = -36, CZ = 34, cave = new THREE.Scene(); cave.background = new THREE.Color(0x0d0a22);
 cave.add(new THREE.HemisphereLight(0xc9b8ff, 0x201840, .9));
@@ -714,7 +709,7 @@ const mouth = CX + 13.5;
 solid(new THREE.TorusGeometry(2.2, .9, 8, 16, 3.15), 0x6d6893, mouth, 0, CZ).rotation.y = 1.57; sign('Crystal Cave', mouth, 4.2, CZ);
 let inCave = false;
 function caveDoor(go) {
-  inCave = go; G.view = go ? cave : null; (go ? cave : scene).add(hero.body); if (go) driving = false;
+  inCave = go; G.view = go ? cave : null; (go ? cave : scene).add(hero.body);
   G.x = go ? CX + 8 : mouth + 3; G.z = CZ; px = undefined; Sound.blip(go ? 330 : 660);
 }
 // --- villager jobs ---
@@ -736,8 +731,6 @@ village = function (dt) {
   }
   townVillage(dt);
   if (Math.hypot(G.x - mouth, G.z - CZ) < 1.8) return caveDoor(true);
-  rig.visible = driving && G.inside < 0;
-  if (rig.visible) world.dust.forEach((d, i) => { if (!d.gone && Math.abs(d.x - G.x) < 4 && Math.abs(d.z - G.z) < 4) { d.gone = true; G.taken.add(i); G.stored++; earn(worth(d)); puff(d.x, d.z); world.place(i); } });
   drill.visible = G.v.drill > 0;
   if (drill.visible) { bit.rotation.y += dt * 8; crates.forEach((c, n) => c.position.x = -1 + (G.clock * 1.5 + n * 1.2) % 4.6); gain += dt * G.v.drill; const n = Math.floor(gain); gain -= n; G.stored += n; }
   const job = JOBS[G.v.job.n % JOBS.length], have = job[1]();
@@ -794,36 +787,48 @@ function card(title, text, label, act) {
   add('h2', title); add('p', text); if (label) add('button', label).onclick = act; add('button', 'Close').onclick = () => s.hidden = true; s.hidden = false;
 }
 // --- Comet Motors dealership ---
-const RIDES = [['Beetle Buggy', 500, 6, 3, 0xff7a59, 'Zippy six-wheeler. Scoops dust as you roll.'], ['Skimmer Bike', 1500, 13, 3, 0x7ef0e0, 'Hovering racer. The fastest thing here.'], ['Dust Whale', 3000, 4, 7, 0x9d7bff, 'Huge hauler with an enormous scoop.']];
+const RIDES = [['Beetle Buggy', 500, 6, 3, 0xff7a59, 'Zippy six-wheeler. Scoops dust as you roll.'], ['Skimmer Bike', 1500, 13, 3, 0x7ef0e0, 'Hovering racer. The fastest thing here.'], ['Dust Whale', 3000, 4, 7, 0x9d7bff, 'Huge hauler with an enormous scoop.'], ['Moon Harvester', 900, 2, 4, 0xffb347, 'Spinning front roller that munches dust.']];
+G.v.tune = G.v.tune || {};
+const tune = n => G.v.tune[n] || (G.v.tune[n] = { engine: 0, scoop: 0 });
+const speedOf = n => RIDES[n][2] + tune(n).engine * 2, reachOf = n => RIDES[n][3] + tune(n).scoop * .8;
 G.v.cars = G.v.cars || [];
 function vehicle(n, parent) {
-  const g = new THREE.Group(); parent.add(g); const col = RIDES[n][4], big = n === 2 ? 1.5 : 1; g.wheels = [];
-  const p = (geo, c, x, y, z) => solid(geo, c, x, y, z, null, g);
-  p(S(1), col, 0, .75, 0).scale.set(1.1 * big, .45, (n === 1 ? 1.9 : 1.5) * big);
-  p(S(.55), 0x9fe8ff, 0, 1.1, -.6 * big).scale.set(1, .6, 1);
-  p(C(.04, .04, 1), 0xd9d4ef, .6, 1.5, .8); glow(S(.13), 0xffe066, .6, 2.05, .8, g); glow(S(.18), 0xfff3c4, 0, .8, -1.5 * big, g);
-  if (n === 1) for (const z of [-1, 1]) glow(new THREE.TorusGeometry(.6, .12, 8, 20), col, 0, .25, z, g).rotation.x = 1.571;
-  else for (const x of [-1.2, 1.2]) for (const z of [-.9, 0, .9]) { const w = p(new THREE.TorusGeometry(.32, .18, 8, 14), 0x2a2158, x * big, .42, z * big); w.rotation.y = 1.571; g.wheels.push(w); }
-  if (n === 2) p(C(.5, .5, 4), 0x55607a, 0, .45, -2.4).rotation.z = 1.571;
-  g.scale.setScalar(.95); return g;
+  const g = new THREE.Group(); parent.add(g); const col = RIDES[n][4], w = n === 2 ? 1.5 : n === 3 ? 1.3 : 1; g.wheels = [];
+  const p = (geo, c, x, y, z) => solid(geo, c, x, y, z, null, g), metal = 0xaeb8e0, dark = 0x2a2158;
+  p(B(1.9 * w, .4, 2.6 * w), col, 0, .65, 0); p(B(1.5 * w, .25, .8), col, 0, .92, -.9 * w); // hull and bonnet
+  p(B(.16, .06, .8), 0xfff1d6, 0, 1.07, -.9 * w);
+  for (const z of [-1.4, 1.4]) p(C(.1, .1, 2 * w), metal, 0, .55, z * w).rotation.z = 1.571; // bumpers
+  p(B(1.1 * w, .5, .06), 0x9fe8ff, 0, 1.15, -.5 * w).rotation.x = .45; // windscreen
+  p(B(.8, .7, .18), dark, 0, 1.2, .5); // seat
+  for (const x of [-.65, .65]) { glow(S(.15), 0xfff3c4, x * w, .7, -1.45 * w, g); glow(B(.25, .12, .08), 0xff4d6d, x * w, .7, 1.34 * w, g); p(C(.11, .14, .6), metal, x * .7, .6, 1.5 * w).rotation.x = 1.571; }
+  p(C(.03, .03, 1.1), metal, .7 * w, 1.6, .9 * w); glow(S(.1), 0xffe066, .7 * w, 2.2, .9 * w, g);
+  if (n === 1) { for (const z of [-1, 1]) glow(new THREE.TorusGeometry(.6, .12, 8, 20), col, 0, .25, z, g).rotation.x = 1.571; for (const x of [-1.25, 1.25]) p(B(.7, .08, .8), col, x, .7, .6).rotation.z = x * .15; }
+  else for (const x of [-1.15, 1.15]) for (const z of [-.95, 0, .95]) {
+    const tyre = p(new THREE.TorusGeometry(.32, .18, 8, 14), dark, x * w, .46, z * w); tyre.rotation.y = 1.571; g.wheels.push(tyre);
+    for (const a of [0, 1.571]) mesh(B(.55, .09, .09), metal, 0, 0, 0, tyre).rotation.z = a; // spokes
+  }
+  if (n === 2) { p(S(.8), col, 0, 1.3, 1.3); for (const x of [-1.2, 1.2]) p(C(.3, .3, 1.8), metal, x, 1.15, .7).rotation.x = 1.571; }
+  if (n === 3) { const roll = p(C(.55, .55, 3.6, 10), metal, 0, .55, -2.6); roll.rotation.z = 1.571; for (let i = -4; i <= 4; i++) mesh(new THREE.TorusGeometry(.66, .07, 6, 10), 0xff7a59, 0, i * .4, 0, roll).rotation.x = 1.571; for (const x of [-1.2, 1.2]) p(B(.15, .15, 1.3), dark, x, .7, -2); }
+  return g;
 }
 const MX = 16, MZ = 4, MY = groundHeight(MX, MZ) + .4;
 solid(C(9, 10, 2.4, 10), 0x4a5578, MX, MY - 1.2, MZ);
 for (const x of [-7, 7]) solid(C(.2, .3, 5), 0xfff1d6, MX + x, MY + 2.5, MZ - 3);
 solid(B(15, .5, 3), 0xff7a59, MX, MY + 5.2, MZ - 3); sign('Comet Motors', MX, MY + 6.4, MZ - 3);
-const lot = RIDES.map((r, n) => { const x = MX - 5 + n * 5, v = vehicle(n, scene); v.position.set(x, MY, MZ); return { x, v, near: false }; });
+const lot = RIDES.map((r, n) => { const x = MX - 6 + n * 4, v = vehicle(n, scene); v.position.set(x, MY, MZ); return { x, v, near: false }; });
 function dealer(n) {
-  const [name, cost, sp, reach, , info] = RIDES[n], own = G.v.cars.includes(n);
-  card(name, `${info} Speed +${sp}, scoop size ${reach}. You have ${Math.floor(G.credits)} credits.`, own ? 'Drive it' : `Buy for ${cost} credits`, () => {
-    if (!G.v.cars.includes(n)) { if (G.credits < cost) return; G.credits -= cost; G.v.cars.push(n); [523, 659, 784].forEach((f, i) => setTimeout(() => tone(f, .5, .08, 'triangle'), i * 110)); }
-    mount(n); save(); $('shop').hidden = true;
-  });
+  const [name, cost, , , , info] = RIDES[n], own = G.v.cars.includes(n), t = tune(n);
+  card(name, `${info} Speed +${speedOf(n)}, scoop ${reachOf(n).toFixed(1)}. You have ${Math.floor(G.credits)} credits.`);
+  const btn = (text, price, act) => { const b = document.createElement('button'); b.textContent = price ? `${text} (${price} credits)` : text; b.disabled = G.credits < price; b.onclick = () => { if (G.credits < price) return; G.credits -= price; act(); Sound.blip(880); save(); }; $('shop').appendChild(b); };
+  if (!own) return btn('Buy', cost, () => { G.v.cars.push(n); mount(n); dealer(n); });
+  btn('Drive it', 0, () => { mount(n); $('shop').hidden = true; });
+  for (const [k, label] of [['engine', 'Engine: faster'], ['scoop', 'Scoop: wider']]) if (t[k] < 5) btn(`${label}, level ${t[k]}/5`, 250 * (t[k] + 1), () => { t[k]++; if (riding === n) mount(n); dealer(n); });
 }
 let mine = null, riding = -1;
 const ride = document.createElement('button'); ride.textContent = 'Vehicle'; $('top').appendChild(ride);
 function mount(n) {
-  if (mine) hero.body.remove(mine); mine = null; riding = n; G.ride = n < 0 ? 0 : RIDES[n][2];
-  if (n >= 0) { mine = vehicle(n, hero.body); if (driving) drive.onclick(); }
+  if (mine) hero.body.remove(mine); mine = null; riding = n; G.ride = n < 0 ? 0 : speedOf(n);
+  if (n >= 0) { mine = vehicle(n, hero.body); }
 }
 ride.onclick = () => { if (!G.v.cars.length) return card('No vehicle yet', 'Visit Comet Motors, just east of the Moon Base.'); const i = G.v.cars.indexOf(riding) + 1; mount(i < G.v.cars.length ? G.v.cars[i] : -1); };
 // --- atmosphere: drifting motes and glowing crystal clusters ---
@@ -850,9 +855,9 @@ village = function (dt) {
   clusters.forEach((c, i) => c.scale.x = c.scale.z = 1 + Math.sin(t * 2 + i) * .15);
   finds.forEach((f, i) => { f.g.rotation.y += dt; f.g.position.y = groundHeight(f.x, f.z) + Math.sin(t * 2 + i) * .15;
     if (out && !G.v.finds.includes(i) && Math.hypot(G.x - f.x, G.z - f.z) < 2.5) { G.v.finds.push(i); earn(250); card(`Found: ${f.name}`, `${f.text} +250 credits.`); [392, 523, 659, 880].forEach((q, j) => setTimeout(() => tone(q, .9, .07), j * 140)); save(); } });
-  lot.forEach((c, i) => { c.v.rotation.y += dt * .5; const near = out && Math.hypot(G.x - c.x, G.z - MZ) < 2.2; if (near && !c.near) dealer(i); c.near = near; });
+  lot.forEach((c, i) => { c.v.rotation.y += dt * .5; const near = out && Math.hypot(G.x - c.x, G.z - MZ) < 1.9; if (near && !c.near) dealer(i); c.near = near; });
   if (mine) { const moving = Math.hypot(Input.x, Input.y) > .1; mine.wheels.forEach(w => { if (moving) w.rotation.z += dt * 9; }); if (riding === 1) mine.position.y = .2 + Math.sin(t * 5) * .08;
-    const reach = RIDES[riding][3]; if (out && moving) world.dust.forEach((d, i) => { if (!d.gone && Math.abs(d.x - G.x) < reach && Math.abs(d.z - G.z) < reach) { d.gone = true; G.taken.add(i); G.stored++; earn(worth(d)); puff(d.x, d.z); world.place(i); } }); }
+    const reach = reachOf(riding); if (out && moving) world.dust.forEach((d, i) => { if (!d.gone && Math.abs(d.x - G.x) < reach && Math.abs(d.z - G.z) < reach) { d.gone = true; G.taken.add(i); G.stored++; earn(worth(d)); puff(d.x, d.z); world.place(i); } }); }
   walkers.forEach((w, i) => { if (out && Math.hypot(G.x - w.position.x, G.z - w.position.z) < 2) $('msg').textContent = CHAT[i]; });
   // music and ambience: each area has its own chords
   const place = !out ? (G.inside === 9 ? 3 : 1) : Math.hypot(G.x, G.z - 34) < 27 ? 0 : 2;
