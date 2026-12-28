@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Empty the Moon</title><style>
+<title>Empty the Moon</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap"><style>
 *{box-sizing:border-box;margin:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 html,body{position:fixed;inset:0;overflow:hidden;background:#141a3a;color:#f3efff;font:18px ui-rounded,-apple-system,sans-serif;touch-action:none}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
@@ -33,6 +33,20 @@ canvas#map{position:absolute;inset:auto;width:130px;height:130px;right:16px;top:
 canvas#map{width:92px;height:92px;top:84px}
 #top button{min-height:48px;padding:0 14px;font-size:16px}
 #msg{top:auto;bottom:185px;font-size:16px}
+body,button{font-family:Fredoka,ui-rounded,sans-serif}
+button{background:linear-gradient(#fff6e6,#ffd9a0);border:3px solid #2a2158;box-shadow:0 5px 0 #2a2158;transition:transform .08s}
+button:active,button.on{transform:translateY(4px) scale(.96);box-shadow:0 1px 0 #2a2158}
+#stats,#info{background:#2a2158cc;border:2px solid #7ef0e0;border-radius:18px 4px 18px 4px;padding:8px 12px;text-shadow:none}
+#pct::before,#money::before{content:'';display:inline-block;width:14px;height:14px;margin-right:6px;background:#7ef0e0;clip-path:polygon(50% 0,65% 35%,100% 50%,65% 65%,50% 100%,35% 65%,0 50%,35% 35%)}
+#money::before{background:#ffb347;clip-path:circle()}
+#vac{background:radial-gradient(#fff0c9 0 18%,#ffb347 20% 60%,#ff7a59)}
+#shop{border:3px solid #7ef0e0;border-radius:28px 8px 28px 8px;animation:pop .22s ease-out}
+#menu h1{text-shadow:0 6px 0 #2a2158;animation:float 3s ease-in-out infinite}
+.plus{position:absolute;left:50%;top:44%;font-size:26px;font-weight:700;color:#7ef0e0;pointer-events:none;opacity:0;text-shadow:0 2px 0 #2a2158}
+@keyframes pop{from{transform:translateY(30px);opacity:0}}
+@keyframes float{50%{transform:translateY(-8px)}}
+@keyframes up{0%{opacity:1}100%{opacity:0;transform:translateY(-70px) scale(1.3)}}
+@keyframes up2{0%{opacity:1}100%{opacity:0;transform:translateY(-70px) scale(1.3)}}
 </style></head><body>
 <canvas id="view"></canvas>
 <div id="hud" hidden>
@@ -235,7 +249,7 @@ function update(dt) {
   const fx = -Math.sin(G.yaw), fz = -Math.cos(G.yaw), f = -Input.y, s = Input.x;
   const dx = fx * f - fz * s, dz = fz * f + fx * s, moving = Math.hypot(dx, dz) > .08;
   if (moving) {
-    const ox = G.x, oz = G.z, sp = 8 + G.up.speed * 1.5 + (G.boost > 0 ? 4 : 0); G.boost -= dt; const k = Math.min(1, dt * 14); G.vx = (G.vx || dx) + (dx - (G.vx || dx)) * k; G.vz = (G.vz || dz) + (dz - (G.vz || dz)) * k; G.x += G.vx * sp * dt; G.z += G.vz * sp * dt; G.face = Math.atan2(-dx, -dz); G.walk += dt * 10;
+    const ox = G.x, oz = G.z, sp = 8 + G.up.speed * 1.5 + (G.boost > 0 ? 4 : 0) + (G.ride || 0); G.boost -= dt; const k = Math.min(1, dt * 14); G.vx = (G.vx || dx) + (dx - (G.vx || dx)) * k; G.vz = (G.vz || dz) + (dz - (G.vz || dz)) * k; G.x += G.vx * sp * dt; G.z += G.vz * sp * dt; G.face = Math.atan2(-dx, -dz); G.walk += dt * 10;
     const r = Math.hypot(G.x, G.z); if (r > WORLD) { G.x *= WORLD / r; G.z *= WORLD / r; }
     if (!G.open[region(G.x, G.z)]) { G.x = ox; G.z = oz; G.warn = 2; }
   }
@@ -573,7 +587,7 @@ function village(dt) {
   const night = Math.sin(G.clock / 240 * Math.PI * 2 + 1) <= 0;
   lamps.forEach(l => l.material.color.setHex(night ? 0xfff3a0 : 0x8a84b5));
   const inTown = Math.hypot(G.x, G.z - 34) < 23;
-  note -= dt; if (inTown && note < 0) { note = .6; Sound.blip([262, 330, 392, 440, 392, 330][chat++ % 6]); }
+  note -= dt; if (inTown && note < 0) { note = .6; }
 }
 load(); if (G.credits === null) G.credits = G.stored; // old saves: stored dust becomes credits
 resize(); camera.position.set(9, 7, 14); camera.lookAt(0, 1, 0); requestAnimationFrame(frame);
@@ -762,6 +776,86 @@ village = function (dt) {
   const t = G.clock; holo.rotation.y += dt; holo.position.y = 4.6 + Math.sin(t * 2) * .25;
   blink.forEach((b, i) => b.visible = Math.sin(t * 3 + i) > -.4);
   saucers.forEach((g, n) => { const a = t * .15 + n * 2.1; g.position.set(Math.cos(a) * 24, 12 + n * 2 + Math.sin(t + n), 34 + Math.sin(a) * 24); });
+};
+</script>
+<script>
+function tone(f, len, vol, type) {
+  const c = Sound.ctx; if (!c || !Sound.on) return;
+  const o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.type = type || 'sine'; o.frequency.value = f;
+  g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol, t + len * .3); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+  o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + len + .05);
+}
+function card(title, text, label, act) {
+  const s = $('shop'); s.innerHTML = ''; offers = []; Input.clear();
+  const add = (tag, v) => { const e = document.createElement(tag); e.textContent = v; s.appendChild(e); return e; };
+  add('h2', title); add('p', text); if (label) add('button', label).onclick = act; add('button', 'Close').onclick = () => s.hidden = true; s.hidden = false;
+}
+// --- Comet Motors dealership ---
+const RIDES = [['Beetle Buggy', 500, 6, 3, 0xff7a59, 'Zippy six-wheeler. Scoops dust as you roll.'], ['Skimmer Bike', 1500, 13, 3, 0x7ef0e0, 'Hovering racer. The fastest thing here.'], ['Dust Whale', 3000, 4, 7, 0x9d7bff, 'Huge hauler with an enormous scoop.']];
+G.v.cars = G.v.cars || [];
+function vehicle(n, parent) {
+  const g = new THREE.Group(); parent.add(g); const col = RIDES[n][4], big = n === 2 ? 1.5 : 1; g.wheels = [];
+  const p = (geo, c, x, y, z) => solid(geo, c, x, y, z, null, g);
+  p(S(1), col, 0, .75, 0).scale.set(1.1 * big, .45, (n === 1 ? 1.9 : 1.5) * big);
+  p(S(.55), 0x9fe8ff, 0, 1.1, -.6 * big).scale.set(1, .6, 1);
+  p(C(.04, .04, 1), 0xd9d4ef, .6, 1.5, .8); glow(S(.13), 0xffe066, .6, 2.05, .8, g); glow(S(.18), 0xfff3c4, 0, .8, -1.5 * big, g);
+  if (n === 1) for (const z of [-1, 1]) glow(new THREE.TorusGeometry(.6, .12, 8, 20), col, 0, .25, z, g).rotation.x = 1.571;
+  else for (const x of [-1.2, 1.2]) for (const z of [-.9, 0, .9]) { const w = p(new THREE.TorusGeometry(.32, .18, 8, 14), 0x2a2158, x * big, .42, z * big); w.rotation.y = 1.571; g.wheels.push(w); }
+  if (n === 2) p(C(.5, .5, 4), 0x55607a, 0, .45, -2.4).rotation.z = 1.571;
+  g.scale.setScalar(.95); return g;
+}
+const MX = 16, MZ = 4, MY = groundHeight(MX, MZ) + .4;
+solid(C(9, 10, 2.4, 10), 0x4a5578, MX, MY - 1.2, MZ);
+for (const x of [-7, 7]) solid(C(.2, .3, 5), 0xfff1d6, MX + x, MY + 2.5, MZ - 3);
+solid(B(15, .5, 3), 0xff7a59, MX, MY + 5.2, MZ - 3); sign('Comet Motors', MX, MY + 6.4, MZ - 3);
+const lot = RIDES.map((r, n) => { const x = MX - 5 + n * 5, v = vehicle(n, scene); v.position.set(x, MY, MZ); return { x, v, near: false }; });
+function dealer(n) {
+  const [name, cost, sp, reach, , info] = RIDES[n], own = G.v.cars.includes(n);
+  card(name, `${info} Speed +${sp}, scoop size ${reach}. You have ${Math.floor(G.credits)} credits.`, own ? 'Drive it' : `Buy for ${cost} credits`, () => {
+    if (!G.v.cars.includes(n)) { if (G.credits < cost) return; G.credits -= cost; G.v.cars.push(n); [523, 659, 784].forEach((f, i) => setTimeout(() => tone(f, .5, .08, 'triangle'), i * 110)); }
+    mount(n); save(); $('shop').hidden = true;
+  });
+}
+let mine = null, riding = -1;
+const ride = document.createElement('button'); ride.textContent = 'Vehicle'; $('top').appendChild(ride);
+function mount(n) {
+  if (mine) hero.body.remove(mine); mine = null; riding = n; G.ride = n < 0 ? 0 : RIDES[n][2];
+  if (n >= 0) { mine = vehicle(n, hero.body); if (driving) drive.onclick(); }
+}
+ride.onclick = () => { if (!G.v.cars.length) return card('No vehicle yet', 'Visit Comet Motors, just east of the Moon Base.'); const i = G.v.cars.indexOf(riding) + 1; mount(i < G.v.cars.length ? G.v.cars[i] : -1); };
+// --- atmosphere: drifting motes and glowing crystal clusters ---
+const motes = []; for (let i = 0; i < 60; i++) motes.push(glow(new THREE.OctahedronGeometry(.05 + seeded(i) * .05), i % 3 ? 0xbfe9ff : 0xffd9a0, 0, -20, 0));
+const clusters = [];
+for (let i = 0; i < 26; i++) { const a = seeded(i + 401) * 6.283, r = 30 + seeded(i + 777) * 105, x = Math.cos(a) * r, z = Math.sin(a) * r; if (Math.hypot(x, z - 34) < 29) continue;
+  for (let n = 0; n < 3; n++) { const c = glow(new THREE.OctahedronGeometry(.35), neon[region(x, z) + 1], x + n * .5 - .5, groundHeight(x, z) + .5 + (n === 1) * .4, z + (n % 2) * .4); c.scale.y = 2.4; c.rotation.z = (n - 1) * .35; clusters.push(c); } }
+// --- curious finds ---
+const FINDS = [['A lonely sock', 'Just one. The other is presumably on Mars.', -18, -22], ['Stuck rover', 'Its note says: "Back in five minutes. 1971-ish."', 42, -38], ['Frozen garden gnome', 'He insists he was here first.', -48, 6], ['Cosmic teapot', 'Still warm. Nobody will explain why.', 20, 92], ['Alien postcard', '"Wish you were here. Please stop vacuuming our roof."', -104, -20]];
+G.v.finds = G.v.finds || [];
+const finds = FINDS.map(([name, text, x, z], i) => { const g = new THREE.Group(); g.position.set(x, groundHeight(x, z), z); scene.add(g);
+  solid(C(.5, .7, .8), neon[i], 0, .5, 0, null, g); solid(S(.35), 0xfff1d6, 0, 1.2, 0, null, g); solid(new THREE.ConeGeometry(.3, .7, 8), 0xff7a59, 0, 1.75, 0, null, g);
+  glow(new THREE.TorusGeometry(1, .06, 6, 24), 0xffe066, 0, .15, 0, g).rotation.x = 1.571; return { g, name, text, x, z }; });
+const CHAT = ['“My robot unionised.”', '“I named my dust. All of it.”', '“The cocoa floats. I don’t ask.”', '“Pip saw the gnome move.”'];
+const pops = [0, 1, 2, 3].map(() => { const e = document.createElement('div'); e.className = 'plus'; $('hud').appendChild(e); return e; });
+let seen = null, combo = 0, idle = 0, popN = 0, beat = 0, step = 0, hum = 0;
+const indieVillage = village;
+village = function (dt) {
+  indieVillage(dt);
+  const t = G.clock, n = G.taken.size, out = G.inside < 0;
+  if (seen !== null && n > seen) { combo += n - seen; idle = 1; const e = pops[popN = (popN + 1) % 4]; e.textContent = `+${combo}`; e.style.animation = `${popN % 2 ? 'up' : 'up2'} .7s ease-out`; tone(440 * Math.pow(1.06, combo % 24), .12, .05, 'triangle'); }
+  seen = n; idle -= dt; if (idle < 0) combo = 0;
+  motes.forEach((m, i) => { const r = 3 + seeded(i + 5) * 14, a = i + t * .05; m.visible = out; m.position.set(G.x + Math.cos(a) * r, 1 + seeded(i) * 6 + Math.sin(t + i) * .5, G.z + Math.sin(a) * r); if (Input.vac && i < 16) { const s = (t * 2 + i / 16) % 1, q = 3.5 * (1 - s); m.position.set(G.x - Math.sin(G.face) * (1 + q) + Math.cos(i + t * 9) * q * .35, groundHeight(G.x, G.z) + 1 + Math.sin(i + t * 9) * q * .2, G.z - Math.cos(G.face) * (1 + q)); } });
+  clusters.forEach((c, i) => c.scale.x = c.scale.z = 1 + Math.sin(t * 2 + i) * .15);
+  finds.forEach((f, i) => { f.g.rotation.y += dt; f.g.position.y = groundHeight(f.x, f.z) + Math.sin(t * 2 + i) * .15;
+    if (out && !G.v.finds.includes(i) && Math.hypot(G.x - f.x, G.z - f.z) < 2.5) { G.v.finds.push(i); earn(250); card(`Found: ${f.name}`, `${f.text} +250 credits.`); [392, 523, 659, 880].forEach((q, j) => setTimeout(() => tone(q, .9, .07), j * 140)); save(); } });
+  lot.forEach((c, i) => { c.v.rotation.y += dt * .5; const near = out && Math.hypot(G.x - c.x, G.z - MZ) < 2.2; if (near && !c.near) dealer(i); c.near = near; });
+  if (mine) { const moving = Math.hypot(Input.x, Input.y) > .1; mine.wheels.forEach(w => { if (moving) w.rotation.z += dt * 9; }); if (riding === 1) mine.position.y = .2 + Math.sin(t * 5) * .08;
+    const reach = RIDES[riding][3]; if (out && moving) world.dust.forEach((d, i) => { if (!d.gone && Math.abs(d.x - G.x) < reach && Math.abs(d.z - G.z) < reach) { d.gone = true; G.taken.add(i); G.stored++; earn(worth(d)); puff(d.x, d.z); world.place(i); } }); }
+  walkers.forEach((w, i) => { if (out && Math.hypot(G.x - w.position.x, G.z - w.position.z) < 2) $('msg').textContent = CHAT[i]; });
+  // music and ambience: each area has its own chords
+  const place = !out ? (G.inside === 9 ? 3 : 1) : Math.hypot(G.x, G.z - 34) < 27 ? 0 : 2;
+  const scale = [[262, 330, 392, 494], [294, 370, 440, 554], [196, 233, 294, 349], [220, 262, 311, 415]][place];
+  beat -= dt; if (beat < 0) { beat = .75; tone(scale[[0, 2, 1, 3, 2, 1][step % 6]] * 2, .7, .025); if (step % 6 === 0) tone(scale[0] / 2, 4.5, .05, 'triangle'); step++; }
+  hum -= dt; if (hum < 0) { hum = 3; tone(place === 2 ? 70 + Math.random() * 30 : 110, 3.2, .02, 'sine'); if (G.v.drill && Math.hypot(G.x + 11, G.z + 2) < 14) tone(55, .6, .08, 'sawtooth'); }
 };
 </script>
 
