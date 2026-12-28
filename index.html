@@ -228,7 +228,7 @@ function update(dt) {
   const fx = -Math.sin(G.yaw), fz = -Math.cos(G.yaw), f = -Input.y, s = Input.x;
   const dx = fx * f - fz * s, dz = fz * f + fx * s, moving = Math.hypot(dx, dz) > .08;
   if (moving) {
-    const ox = G.x, oz = G.z, sp = 8 + G.up.speed * 1.5; G.x += dx * sp * dt; G.z += dz * sp * dt; G.face = Math.atan2(-dx, -dz); G.walk += dt * 10;
+    const ox = G.x, oz = G.z, sp = 8 + G.up.speed * 1.5 + (G.boost > 0 ? 4 : 0); G.boost -= dt; G.x += dx * sp * dt; G.z += dz * sp * dt; G.face = Math.atan2(-dx, -dz); G.walk += dt * 10;
     const r = Math.hypot(G.x, G.z); if (r > WORLD) { G.x *= WORLD / r; G.z *= WORLD / r; }
     if (!G.open[region(G.x, G.z)]) { G.x = ox; G.z = oz; G.warn = 2; }
   }
@@ -274,7 +274,7 @@ let last = 0;
 function frame(t) {
   const dt = Math.min(.05, (t - last) / 1000 || 0); last = t;
   if (G.playing) update(dt);
-  renderer.render(scene, camera); requestAnimationFrame(frame);
+  renderer.render(G.view || scene, camera); requestAnimationFrame(frame);
 }
 function pause() { G.playing = false; Input.clear(); Sound.suck(false); save(); $('menu').hidden = false; $('hud').hidden = true; $('play').textContent = 'Continue'; }
 $('play').onclick = () => { Sound.start(); $('menu').hidden = true; $('hud').hidden = false; G.playing = true; };
@@ -445,18 +445,13 @@ function buildHouse() {
   G.found.forEach((n, i) => mesh(new THREE.OctahedronGeometry(.3), 0xffe066, h - .6, 1.6, -h + .8 + i * .7, house)); // relic display
   G.v.placed.forEach(([t, x, z]) => item(t, x - 13, .1, z - 46, house));
 }
-let near = -1, chat = 0, note = 0;
+let chat = 0, note = 0;
 function panel(i) {
   const s = $('shop'), shopInfo = SHOPS[i]; s.innerHTML = ''; offers = []; Input.clear();
   const add = (tag, text) => { const e = document.createElement(tag); e.textContent = text; s.appendChild(e); return e; };
   const btn = (text, ok, act) => { const b = add('button', text); b.disabled = !ok; b.onclick = () => { if (!ok) return; act(); Sound.blip(760); save(); panel(i); }; };
   add('button', 'Close').onclick = () => s.hidden = true;
   add('h2', shopInfo.name); add('p', `“${shopInfo.hi}”`); add('p', `Moon dust: ${G.stored} | Credits: ${Math.floor(G.credits)}`);
-  if (i === 0) DECOR.forEach(([id, name, cost, , info]) => btn(`${name}, ${cost} dust. ${info} (owned ${G.v.own[id] || 0})`, G.stored >= cost, () => { G.stored -= cost; G.v.own[id] = (G.v.own[id] || 0) + 1; }));
-  if (i === 1) add('button', 'Open machine upgrades').onclick = shop;
-  if (i === 2) add('p', 'Regular: “I heard relics glow out past the valley.” Barista: “Check behind your map!”');
-  if (i === 3) btn(G.v.tech < 4 ? `Refining research ${G.v.tech + 1}: +25% credits (${500 * (G.v.tech + 1)} credits)` : 'All research complete', G.v.tech < 4 && G.credits >= 500 * (G.v.tech + 1), () => { G.credits -= 500 * ++G.v.tech; });
-  if (i === 4) { btn('Sell 50 dust for 80 credits', G.stored >= 50, () => { G.stored -= 50; earn(80); }); btn('Buy 50 dust for 150 credits', G.credits >= 150, () => { G.credits -= 150; G.stored += 50; }); }
   if (i === 5) {
     add('p', 'Stand where you want an item, then tap it.');
     DECOR.forEach(([id, name]) => { if (G.v.own[id]) btn(`Place ${name} (${G.v.own[id]})`, true, () => { G.v.own[id]--; G.v.placed.push([id, G.x, G.z]); buildHouse(); s.hidden = true; }); });
@@ -466,6 +461,67 @@ function panel(i) {
   }
   s.hidden = false;
 }
+// --- interiors: a separate scene, so the outside is hidden ---
+const room = new THREE.Scene(), set = new THREE.Group(); room.background = new THREE.Color(0x241f3d);
+room.add(new THREE.DirectionalLight(0xffffff, .5), new THREE.HemisphereLight(0xffffff, 0x8a6a55, .8), set);
+let shown = -1;
+function stock(i) {
+  const thing = (name, info, cost, cur, col, act, shape) => ({ name, info, cost, cur, col, act, shape });
+  if (i === 0) return DECOR.map(([id, name, cost, col, info]) => thing(name, `${info} You own ${G.v.own[id] || 0}.`, cost, 'dust', col, () => G.v.own[id] = (G.v.own[id] || 0) + 1, id));
+  if (i === 1) return UP.map(([k, text, base, max], n) => thing(text, `Level ${G.up[k]} of ${max}.`, G.up[k] < max ? price(base, G.up[k]) : null, 'credits', WALLS[n], () => G.up[k]++));
+  if (i === 2) return [thing('Floating cocoa', 'Walk faster for 60 seconds.', 30, 'credits', 0xc98d5a, () => G.boost = 60), thing('Moon cookie', 'Walk faster for 3 minutes.', 75, 'credits', 0xffd97d, () => G.boost = 180)];
+  if (i === 3) return [thing('Refining research', `Each level: +25% credits. Level ${G.v.tech} of 4.`, G.v.tech < 4 ? 500 * (G.v.tech + 1) : null, 'credits', 0x7ef0e0, () => G.v.tech++)];
+  return [thing('Credit crate', 'Sell 50 dust for 80 credits.', 50, 'dust', 0xffd700, () => earn(80)), thing('Dust sack', 'Get 50 moon dust.', 150, 'credits', 0x8d89ad, () => G.stored += 50)];
+}
+function show(i, n) {
+  const t = stock(i)[n], s = $('shop'); s.innerHTML = ''; offers = []; Input.clear();
+  const add = (tag, text) => { const e = document.createElement(tag); e.textContent = text; s.appendChild(e); return e; };
+  add('h2', t.name); add('p', t.info);
+  const wallet = t.cur === 'dust' ? 'stored' : 'credits';
+  add('p', `You have ${Math.floor(G[wallet])} ${t.cur}.`);
+  const b = add('button', t.cost === null ? 'Fully upgraded' : `Buy for ${t.cost} ${t.cur}`);
+  b.disabled = t.cost === null || G[wallet] < t.cost;
+  b.onclick = () => { if (t.cost === null || G[wallet] < t.cost) return; G[wallet] -= t.cost; t.act(); Sound.blip(900); save(); hud(); show(i, n); };
+  add('button', 'Close').onclick = () => s.hidden = true;
+  s.hidden = false;
+}
+function enter(i) {
+  shown = i; $('shop').hidden = true; out.hidden = i < 0;
+  for (let n = set.children.length; n > 0; n--) set.remove(set.children[n - 1]);
+  G.view = i < 0 ? null : room;
+  (i < 0 ? scene : room).add(hero.body);
+  (i === 5 ? room : scene).add(house);
+  if (i === 5) buildHouse();
+  if (i < 0) return;
+  Sound.blip(520);
+  const s = SHOPS[i], side = Math.sign(s.x), h = i === 5 ? 3.5 + G.v.size * 1.2 : 4;
+  const box = (w, ht, d, c, x, y, z) => mesh(new THREE.BoxGeometry(w, ht, d), c, x, y, z, set);
+  for (const q of [-1, 1]) box(.3, 2.6, h - 1.3, s.col, s.x - side * h, 1.3, s.z + q * (h + 1.3) / 2); // front wall with doorway
+  box(1.2, .14, 2.4, 0xff6b81, s.x - side * (h - .6), .1, s.z); // exit mat
+  if (i === 5) return;
+  box(8, .12, 8, 0xc9a27e, s.x, .05, s.z); box(.3, 2.8, 8, s.col, s.x + side * 4, 1.4, s.z);
+  for (const q of [-4, 4]) box(8, 2.8, .3, s.col, s.x, 1.4, s.z + q);
+  const keeper = new THREE.Group(); keeper.position.set(s.x + side * 3.2, 0, s.z); set.add(keeper);
+  mesh(new THREE.CylinderGeometry(.35, .45, 1, 10), 0x243070, 0, .8, 0, keeper); mesh(new THREE.SphereGeometry(.4, 12, 10), 0xffd9b8, 0, 1.6, 0, keeper);
+  stock(i).forEach((t, n) => {
+    const g = new THREE.Group(); g.position.set(s.x + side * (n < 3 ? 1.7 : -.6), 0, s.z + (n % 3 - 1) * 2.4); g.userData.n = n + 1; set.add(g);
+    mesh(new THREE.BoxGeometry(1.3, .8, 1.3), 0x8a6a55, 0, .4, 0, g);
+    if (i === 0) item(t.shape, 0, .8, 0, g).scale.setScalar(.6);
+    else mesh([new THREE.OctahedronGeometry(.45), new THREE.SphereGeometry(.4, 14, 10), new THREE.CylinderGeometry(.25, .35, .7, 12)][(i + n) % 3], t.col, 0, 1.25, 0, g);
+  });
+}
+const ray = new THREE.Raycaster(); let down = null;
+$('view').addEventListener('pointerdown', e => down = { x: e.clientX, y: e.clientY });
+$('view').addEventListener('pointerup', e => {
+  if (!down || shown < 0 || shown > 4 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12) return;
+  ray.setFromCamera({ x: e.clientX / window.innerWidth * 2 - 1, y: 1 - e.clientY / window.innerHeight * 2 }, camera);
+  const hit = ray.intersectObjects(set.children, true)[0]; let o = hit && hit.object;
+  while (o && !(o.userData && o.userData.n)) o = o.parent;
+  if (o) show(shown, o.userData.n - 1);
+});
+const out = document.createElement('button'); out.textContent = 'Go outside'; out.hidden = true; $('top').appendChild(out);
+out.onclick = () => { const s = SHOPS[shown]; if (!s) return; G.x = s.x - Math.sign(s.x) * ((shown === 5 ? 3.5 + G.v.size * 1.2 : 4) + 1.5); G.z = s.z; px = undefined; };
+
 // --- village extras ---
 const water = mesh(new THREE.SphereGeometry(.7, 14, 10), 0x7ef0e0, 0, 1.7, 28, scene);
 mesh(new THREE.CylinderGeometry(1.6, 1.9, .7, 16), 0xd9d4ef, 0, .35, 28, scene);
@@ -496,9 +552,8 @@ function village(dt) {
     s.door.visible = s.door.position.y < 3.8;
   });
   px = G.x; pz = G.z; G.inside = inside; deco.hidden = inside !== 5;
-  let now = -1; // shop screen opens at the counter
-  if (inside >= 0 && inside < 5 && Math.hypot(G.x - (SHOPS[inside].x + Math.sign(SHOPS[inside].x) * .4), G.z - SHOPS[inside].z) < 1.8) now = inside;
-  if (now !== near) { near = now; if (now >= 0) { panel(now); Sound.blip(520); } }
+  if (inside !== shown) enter(inside);
+  if (inside >= 0) $('msg').textContent = inside < 5 ? `“${SHOPS[inside].hi}” Tap an item on a table.` : 'Home. Tap Decorate to place furniture.';
   water.position.y = 1.7 + Math.sin(G.clock * 3) * .15;
   const gx = G.x - pet.position.x, gz = G.z - pet.position.z, gap = Math.hypot(gx, gz);
   if (gap > 2.5 && inside < 0 && Math.hypot(G.x, G.z - 34) < 23) { pet.position.x += gx / gap * 6 * dt; pet.position.z += gz / gap * 6 * dt; pet.rotation.y = Math.atan2(-gx, -gz); }
