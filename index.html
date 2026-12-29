@@ -352,28 +352,35 @@ function expand(dt) {
   G.warn = Math.max(0, (G.warn || 0) - dt);
   for (const p of puffs) { p.t -= dt; p.m.visible = p.t > 0; if (p.t > 0) { p.m.position.y += dt * 4; p.m.rotation.y += dt * 9; } }
   while (bots.length < G.up.bots) {
-    const b = new THREE.Group(); scene.add(b);
-    mesh(new THREE.SphereGeometry(.6, 16, 10), 0x7ef0e0, 0, 0, 0, b); mesh(new THREE.TorusGeometry(.8, .12, 8, 20), 0xffb347, 0, 0, 0, b);
-    bots.push({ b, x: 0, z: 0, target: null });
+    const b = new THREE.Group(); scene.add(b); const n = bots.length, col = [0x6a9fc4, 0xd4624e, 0x86bfa0, 0xf2cd6b][n % 4];
+    const p = (geo, c, x, y, z) => mesh(geo, c, x, y, z, b);
+    p(B(.9, .75, .7), col, 0, .85, 0); p(B(.55, .35, .05), 0xf4e9d0, 0, .85, -.38); // body and chest panel
+    [0xd4624e, 0xf2cd6b, 0x86bfa0].forEach((c, i) => p(S(.05), c, -.15 + i * .15, .85, -.43));
+    p(C(.1, .1, .18), 0x4b3b6b, 0, 1.3, 0); p(B(.75, .5, .55), 0xf4e9d0, 0, 1.62, 0); p(B(.62, .3, .06), 0x2b2140, 0, 1.62, -.29); // neck, head, visor
+    for (const x of [-.15, .15]) glow(S(.07), 0x7ef0e0, x, 1.64, -.33, b);
+    for (const x of [-.42, .42]) p(C(.12, .12, .1), col, x, 1.62, 0).rotation.z = 1.571; // ear bolts
+    p(C(.025, .025, .35), 0x4b3b6b, 0, 2.03, 0); const tip = glow(S(.09), 0xffb347, 0, 2.23, 0, b);
+    const arms = [-.58, .58].map(x => { const arm = new THREE.Group(); arm.position.set(x, 1.05, 0); b.add(arm); mesh(S(.13), 0x4b3b6b, 0, 0, 0, arm); mesh(C(.08, .08, .5), col, 0, -.28, 0, arm); mesh(B(.16, .14, .22), 0x2b2140, 0, -.56, -.03, arm); return arm; });
+    p(C(.22, .22, .65), 0x86bfa0, 0, .9, .52); p(C(.24, .24, .08), 0x4b3b6b, 0, 1.25, .52); // dust tank
+    const wheels = [];
+    for (const x of [-.36, .36]) { p(B(.22, .28, .95), 0x2b2140, x, .3, 0); for (const z of [-.32, .32]) { const w = p(C(.19, .19, .26, 8), 0x7a6c9d, x, .22, z); w.rotation.z = 1.571; wheels.push(w); } }
+    bots.push({ b, tip, arms, wheels, x: G.x, z: G.z, wait: n * .2 });
   }
+  const fx = Math.sin(G.face), fz = Math.cos(G.face); // points behind you
   bots.forEach((o, n) => {
-    const away = q => Math.hypot(q.x - G.x, q.z - G.z);
-    if (away(o) > 40) { o.x = G.x; o.z = G.z; }
-    if (!o.target || o.target.gone || away(o.target) > 11) {
-      let best = 1e9; o.target = null;
-      for (const d of world.dust) {
-        if (d.gone || away(d) > 9 || !G.open[region(d.x, d.z)] || bots.some(k => k.target === d)) continue;
-        const q = (d.x - o.x) ** 2 + (d.z - o.z) ** 2; if (q < best) { best = q; o.target = d; }
-      }
-    }
-    const d = o.target;
-    if (!d) { const a = n * 6.283 / bots.length + G.clock * .5, k = Math.min(1, dt * 4); o.x += (G.x + Math.cos(a) * 3 - o.x) * k; o.z += (G.z + Math.sin(a) * 3 - o.z) * k; }
-    if (d) {
-      const tx = d.x - o.x, tz = d.z - o.z, t = Math.hypot(tx, tz), step = (10 + G.up.botSpeed * 2.5) * dt;
-      if (t <= step) { o.x = d.x; o.z = d.z; d.gone = true; const i = world.dust.indexOf(d); G.taken.add(i); G.stored++; earn(worth(d)); puff(d.x, d.z); world.place(i); }
-      else { o.x += tx / t * step; o.z += tz / t * step; }
-    }
-    o.b.position.set(o.x, groundHeight(o.x, o.z) + 1.4 + Math.sin(G.clock * 4 + n) * .2, o.z); o.b.rotation.y += dt * 5;
+    const back = 2.8 + Math.floor(n / 3) * 1.8, side = (n % 3 - 1) * 1.7;
+    const tx = G.x + fx * back + fz * side, tz = G.z + fz * back - fx * side, k = Math.min(1, dt * 5);
+    if (Math.hypot(tx - o.x, tz - o.z) > 40) { o.x = tx; o.z = tz; }
+    const step = Math.hypot(tx - o.x, tz - o.z) * k; o.x += (tx - o.x) * k; o.z += (tz - o.z) * k;
+    o.b.position.set(o.x, groundHeight(o.x, o.z) + Math.abs(Math.sin(G.clock * 9 + n)) * Math.min(.12, step), o.z); o.b.rotation.y = G.face;
+    o.wheels.forEach(w => w.rotation.x += step * 5);
+    o.arms.forEach((a, i) => a.rotation.x = Math.sin(G.clock * 7 + n + i * 3.14) * Math.min(.7, step * 4 + .08));
+    o.tip.visible = Math.sin(G.clock * 4 + n) > -.3;
+    o.wait -= dt; if (o.wait > 0 || G.inside >= 0) return;
+    const i = world.dust.findIndex(d => !d.gone && Math.abs(d.x - o.x) < 5 && Math.abs(d.z - o.z) < 5 && G.open[region(d.x, d.z)]);
+    if (i < 0) return;
+    const d = world.dust[i]; d.gone = true; G.taken.add(i); G.stored++; earn(worth(d)); puff(d.x, d.z); world.place(i);
+    o.wait = Math.max(.25, 1.1 - G.up.botSpeed * .1);
   });
   RELICS.forEach((r, i) => {
     r.m.rotation.y += dt * 2; r.m.visible = !G.found.includes(i);
