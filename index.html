@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Empty the Moon</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap"><style>
+<title>Empty the Moon</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap"><style>
 *{box-sizing:border-box;margin:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 html,body{position:fixed;inset:0;overflow:hidden;background:#141a3a;color:#f3efff;font:18px ui-rounded,-apple-system,sans-serif;touch-action:none}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
@@ -49,12 +49,21 @@ button:active,button.on{transform:translateY(4px) scale(.96);box-shadow:0 1px 0 
 @keyframes up2{0%{opacity:1}100%{opacity:0;transform:translateY(-70px) scale(1.3)}}
 #shop{inset:84px 8px 8px auto;width:min(440px,60%);max-height:none;z-index:20;-webkit-overflow-scrolling:touch}
 #stats{width:220px}#info{top:178px}
+body,button{font-family:'Patrick Hand',ui-rounded,cursive;letter-spacing:.02em}
+button{background:#f4e9d0;color:#2b2140;border:3px solid #2b2140;border-radius:22px 12px 20px 10px/12px 20px 10px 22px;box-shadow:3px 5px 0 #2b2140;font-size:21px}
+#stats,#info,#shop{background:#f4e9d0;color:#2b2140;border:3px solid #2b2140;border-radius:8px 20px 10px 24px/22px 10px 24px 8px;box-shadow:4px 6px 0 #2b2140aa;text-shadow:none}
+#money{color:#8c3f55}#goal{white-space:pre-line;line-height:1.25}
+i{background:#2b214033;border:2px solid #2b2140}em{background:#3f7d72}
+#vac{border-radius:50% 46% 52% 48%;background:#e8a04c}
+#menu h1{color:#f2cd6b;text-shadow:4px 6px 0 #2b2140;transform:rotate(-3deg)}
+canvas#map{border:3px solid #2b2140;border-radius:50%}
+#paper{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 110px #1a1230cc;opacity:.9;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.8' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.09'/%3E%3C/svg%3E")}
 </style></head><body>
 <canvas id="view"></canvas>
 <div id="hud" hidden>
  <div id="stats"><b id="pct">0.00% cleared</b><span id="tank"></span><i><em id="fill"></em></i><span id="stored"></span></div>
  <div id="top"><button id="cam">First person</button><button id="shopBtn">Shop</button><button id="menuBtn">Menu</button></div>
- <p id="msg"></p><div id="info"><b id="money"></b><span id="goal"></span></div><canvas id="map" width="130" height="130"></canvas><div id="shop" hidden></div><div id="stick"><u id="knob"></u></div><button id="vac">Vacuum</button>
+ <p id="msg"></p><div id="paper"></div><div id="info"><b id="money"></b><span id="goal"></span></div><canvas id="map" width="130" height="130"></canvas><div id="shop" hidden></div><div id="stick"><u id="knob"></u></div><button id="vac">Vacuum</button>
 </div>
 <div id="menu"><h1>Empty<br>the Moon</h1>
  <p>Hold Vacuum to pull in glowing dust. When the tank is full, walk onto the amber base pad to unload. Left side moves, right side looks.</p>
@@ -373,7 +382,7 @@ function expand(dt) {
   const m = MISSIONS[G.mission];
   if (m && m[1]()) { earn(m[2]); G.mission++; Sound.blip(990); save(); }
   $('money').textContent = `${Math.floor(G.credits)} credits`;
-  $('goal').textContent = (MISSIONS[G.mission] ? `Mission: ${MISSIONS[G.mission][0]} (+${MISSIONS[G.mission][2]})` : 'All missions complete!') + ` | ${NAMES[region(G.x, G.z)]} | Robots ${bots.length} | Relics ${G.found.length}/9`;
+  $('goal').textContent = (MISSIONS[G.mission] ? `Mission: ${MISSIONS[G.mission][0]} (+${MISSIONS[G.mission][2]})` : 'All missions complete!') + `\n${NAMES[region(G.x, G.z)]}\nRobots ${bots.length}, relics ${G.found.length}/9`;
   mapT -= dt; if (mapT < 0) { mapT = .3; drawMap(); if (!$('shop').hidden) affordable(); }
 }
 function drawMap() {
@@ -906,6 +915,36 @@ village = function (dt) {
   natureVillage(dt);
   skies.forEach((p, i) => { p.position.set(G.x, 0, G.z); if (i) p.material.opacity = .65 + Math.sin(G.clock * (1 + i) + i) * .35; });
 };
+</script>
+<script>
+// one limited palette for the whole game
+const PAL = [0x2b2140, 0x4b3b6b, 0x7a6c9d, 0xb8aac9, 0xf4e9d0, 0xe8a04c, 0xd4624e, 0x8c3f55, 0x3f7d72, 0x86bfa0, 0x6a9fc4, 0xf2cd6b];
+const nearest = hex => { let best = PAL[0], bd = 1e9; for (const c of PAL) { const r = (hex >> 16 & 255) - (c >> 16 & 255), g = (hex >> 8 & 255) - (c >> 8 & 255), b = (hex & 255) - (c & 255), d = r * r * .3 + g * g * .59 + b * b * .11; if (d < bd) { bd = d; best = c; } } return best; };
+const bands = new THREE.DataTexture(new Uint8Array([120, 120, 120, 190, 190, 190, 255, 255, 255]), 3, 1, THREE.RGBFormat);
+bands.minFilter = bands.magFilter = THREE.NearestFilter; bands.needsUpdate = true;
+const inkLine = new THREE.MeshBasicMaterial({ color: 0x1a1230, side: THREE.BackSide });
+function ink(root) {
+  const list = []; root.traverse(o => { if (o.isMesh && !o.userData.inked && o.material !== inkLine) list.push(o); });
+  for (const o of list) {
+    o.userData.inked = true; const m = o.material, geo = o.geometry;
+    if (m.isMeshToonMaterial) { m.gradientMap = bands; m.needsUpdate = true; }
+    if (m.color && !m.vertexColors && !m.map && !o.isInstancedMesh) m.color.setHex(nearest(m.color.getHex()));
+    if (o.isInstancedMesh) continue;
+    geo.computeBoundingSphere(); const r = geo.boundingSphere.radius, q = geo.parameters || {};
+    if (r > 40 || r < .3) continue;
+    if (!geo.userData.wonky) { // hand-made wobble; matching corners move together so nothing splits
+      geo.userData.wonky = true; const p = geo.attributes.position, amp = Math.min(.09, r * .045);
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = k => Math.sin(Math.round(x * 50) * 1.7 + Math.round(y * 50) * 3.1 + Math.round(z * 50) * 2.3 + k) * amp; p.setXYZ(i, x + n(1), y + n(2), z + n(3)); }
+    }
+    if (!m.transparent && !q.tube && (r > .6 || o.parent === hero.body)) { const line = new THREE.Mesh(geo, inkLine); line.scale.setScalar(1 + Math.min(.09, .07 / r)); line.userData.inked = true; o.add(line); }
+  }
+}
+[scene, room, cave].forEach(ink);
+const rawEnter = enter; enter = function (i) { rawEnter(i); ink(room); ink(hero.body); };
+const rawHouse = buildHouse; buildHouse = function () { rawHouse(); ink(house); };
+const rawMount = mount; mount = function (n) { rawMount(n); ink(hero.body); };
+let inkedBots = 0; const inkVillage = village;
+village = function (dt) { inkVillage(dt); if (bots.length !== inkedBots) { inkedBots = bots.length; bots.forEach(o => ink(o.b)); } };
 </script>
 
 </body></html>
